@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AtomLab — Simulasi Pembentuk Atom</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#080e1b;
+  --panel:rgba(13,22,40,.92);
+  --panel2:#16223a;
+  --line:rgba(148,163,184,.18);
+  --line2:rgba(148,163,184,.34);
+  --ink:#eef3fb;
+  --mute:#9aabc3;
+  --blue:#38bdf8;
+  --green:#34d399;
+  --rose:#fb7185;
+  --amber:#f5a524;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font:15px/1.45 "Plus Jakarta Sans",system-ui,-apple-system,sans-serif;
+  overflow:hidden;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  background-image:radial-gradient(900px 600px at 50% 42%,#12203b,transparent 72%);
+}
+button{font:inherit;color:inherit;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+
+.app{
+  height:100%;
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:10px;
+  padding-block:12px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+
+/* Top Bar */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{
+  display:flex;align-items:center;gap:4px;padding:4px;
+  border:1px solid var(--line);border-radius:16px;background:var(--panel);
+}
+.logo{display:flex;align-items:center;gap:9px;padding:6px 14px 6px 8px;font-weight:800;font-size:16px;letter-spacing:-.01em}
+.logo i{
+  width:30px;height:30px;border-radius:50%;
+  background:linear-gradient(140deg,#fb7185,#38bdf8);
+  display:grid;place-items:center;flex:none;
+}
+.logo span{color:var(--rose)}
+
+.actions button{
+  border:0;background:none;border-radius:12px;padding:8px 13px;
+  font-weight:700;font-size:13.5px;color:#cbd5e1;min-height:38px;
+  display:inline-flex;align-items:center;gap:6px;
+  transition:background .15s,color .15s,opacity .15s;white-space:nowrap;
+}
+.actions button:hover{background:rgba(148,163,184,.12);color:#fff}
+.actions button.active{
+  background:rgba(56,189,248,.16);
+  color:#7dd3fc;
+}
+.actions button.off{opacity:.48}
+.actions button.reset{
+  background:rgba(244,63,94,.16);
+  color:#fda4af;
+}
+.actions button.reset:hover{background:#e11d48;color:#fff}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* Stage */
+.stage{
+  position:relative;
+  border:1px solid var(--line);
+  border-radius:18px;
+  overflow:hidden;
+  background:#0a1224;
+  background-image:
+    linear-gradient(rgba(148,163,184,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(148,163,184,.05) 1px,transparent 1px);
+  background-size:40px 40px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+/* Status badge top-left */
+.status-wrap{
+  position:absolute;left:14px;top:14px;z-index:20;
+  display:flex;align-items:center;gap:8px;pointer-events:none;
+}
+.badge{
+  padding:6px 12px;border-radius:99px;font-size:12.5px;font-weight:700;
+  border:1px solid var(--line);background:var(--panel);color:var(--mute);
+  transition:background .2s,color .2s,border-color .2s;
+}
+.badge.neutral{color:#6ee7b7;border-color:rgba(52,211,153,.4);background:rgba(16,185,129,.12)}
+.badge.cation{color:#fda4af;border-color:rgba(251,113,133,.42);background:rgba(244,63,94,.12)}
+.badge.anion{color:#7dd3fc;border-color:rgba(56,189,248,.42);background:rgba(56,189,248,.12)}
+
+/* Atom center */
+#atom-stage{
+  position:relative;width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;
+}
+@keyframes spin-slow{
+  from{transform:translate(-50%,-50%) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg)}
+}
+@keyframes spin-reverse{
+  from{transform:translate(-50%,-50%) rotate(360deg)}
+  to{transform:translate(-50%,-50%) rotate(0deg)}
+}
+.orbit-ring{
+  position:absolute;top:50%;left:50%;
+  border:1.5px dashed rgba(148,163,184,.34);
+  border-radius:9999px;
+  pointer-events:none;
+  transition:opacity .25s ease,border-color .25s ease;
+}
+.orbit-1{width:154px;height:154px;animation:spin-slow 11s linear infinite}
+.orbit-2{width:258px;height:258px;animation:spin-reverse 19s linear infinite}
+.orbit-3{width:362px;height:362px;animation:spin-slow 27s linear infinite}
+
+#nucleus{
+  position:relative;width:120px;height:120px;
+  display:flex;align-items:center;justify-content:center;
+  z-index:10;pointer-events:none;
+}
+#empty-hint{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  text-align:center;color:var(--mute);font-size:14.5px;font-weight:500;
+  line-height:1.5;padding:0 16px;white-space:nowrap;
+}
+
+/* Particles */
+.p-proton{
+  background:radial-gradient(circle at 32% 28%,#fecdd3,#f43f5e 60%,#9f1239);
+  box-shadow:0 3px 10px rgba(244,63,94,.42);
+}
+.p-neutron{
+  background:radial-gradient(circle at 32% 28%,#bbf7d0,#22c55e 60%,#14532d);
+  box-shadow:0 3px 10px rgba(34,197,94,.38);
+}
+.p-electron{
+  background:radial-gradient(circle at 32% 28%,#e0f2fe,#38bdf8 55%,#0369a1);
+  box-shadow:0 0 10px rgba(56,189,248,.65);
+}
+.nucleon{
+  position:absolute;border-radius:50%;
+  transition:transform .22s ease;
+}
+.electron-dot{
+  position:absolute;border-radius:50%;
+  transform:translate(-50%,-50%);
+}
+
+/* Element symbol card (bottom-right, clean & subtle) */
+.elem-card{
+  position:absolute;right:16px;bottom:16px;z-index:20;
+  min-width:124px;padding:12px 16px;
+  border:1px solid var(--line);border-radius:16px;
+  background:var(--panel);backdrop-filter:blur(6px);
+  display:flex;flex-direction:column;align-items:center;
+  pointer-events:none;
+  transition:opacity .22s ease,transform .22s ease;
+}
+.elem-card.hide{opacity:0;transform:scale(.94)}
+.elem-row{display:flex;align-items:flex-start;line-height:1}
+.elem-nums{
+  display:flex;flex-direction:column;text-align:right;
+  margin-right:6px;margin-top:4px;font-size:13px;font-weight:700;gap:2px;
+}
+.elem-nums .mass{color:var(--mute)}
+.elem-nums .atomic{color:var(--rose)}
+.elem-sym{font-size:48px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.elem-chg{font-size:20px;font-weight:700;color:var(--blue);margin-left:3px;margin-top:4px}
+.elem-name{font-size:13px;font-weight:600;color:var(--mute);margin-top:4px}
+
+/* Bottom control dock */
+.dock{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  padding:12px 16px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--panel);
+}
+.tray{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  padding:8px 12px;border-radius:14px;
+  background:rgba(8,14,27,.55);
+  border:1px solid var(--line);
+}
+.source-particle{
+  border-radius:50%;
+  display:grid;place-items:center;
+  color:#fff;font-weight:800;font-size:20px;
+  cursor:grab;flex:none;
+  transition:transform .12s ease;
+}
+.source-particle:hover{transform:scale(1.07)}
+.source-particle:active{cursor:grabbing;transform:scale(.95)}
+.orb-p{width:44px;height:44px}
+.orb-n{width:44px;height:44px}
+.orb-e{width:34px;height:34px;font-size:18px;margin:5px}
+
+.tray-info{display:flex;flex-direction:column;gap:4px;min-width:92px}
+.tray-info span{font-size:13.5px;font-weight:700;color:var(--ink)}
+.stp{display:flex;align-items:center;gap:8px}
+.stp button{
+  width:28px;height:28px;border-radius:8px;
+  border:1px solid var(--line2);background:var(--panel2);
+  font-weight:800;font-size:15px;line-height:1;padding:0;
+  transition:background .15s;
+}
+.stp button:hover{background:#25375a}
+.stp output{min-width:24px;text-align:center;font-size:14.5px;font-weight:700}
+
+#drag-ghost{
+  position:fixed;pointer-events:none;z-index:9999;
+  transform:translate(-50%,-50%);display:none;border-radius:50%;
+}
+
+/* Mobile */
+@media(max-width:680px){
+  .orbit-1{width:116px;height:116px}
+  .orbit-2{width:194px;height:194px}
+  .orbit-3{width:270px;height:270px}
+  .dock{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}
+  .tray{flex-direction:column;gap:6px;padding:8px 4px}
+  .tray-info{align-items:center;min-width:0}
+  .tray-info span{font-size:12px}
+  .orb-p,.orb-n{width:38px;height:38px;font-size:17px}
+  .orb-e{width:30px;height:30px;font-size:15px;margin:4px}
+  .actions button .lbl{display:none}
+  .actions button{padding:8px 10px}
+  .elem-card{right:10px;bottom:10px;min-width:96px;padding:8px 12px}
+  .elem-sym{font-size:36px}
+  .elem-chg{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .orbit-1,.orbit-2,.orbit-3{animation:none}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Top Bar -->
+  <header class="bar">
+    <div class="pill logo">
+      <i>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2">
+          <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(30 12 12)"/>
+          <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>
+          <circle cx="12" cy="12" r="2.2" fill="#fff"/>
+        </svg>
+      </i>
+      <b>Atom<span>Lab</span></b>
+    </div>
+
+    <div class="pill actions">
+      <button type="button" id="btn-symbol" class="active" title="Tampilkan atau sembunyikan simbol unsur">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="lbl">Simbol</span>
+      </button>
+      <button type="button" id="btn-orbit" class="active" title="Tampilkan atau sembunyikan garis orbit">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+        <span class="lbl">Orbit</span>
+      </button>
+      <button type="button" id="btn-undo" title="Batalkan langkah terakhir">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        <span class="lbl">Batal</span>
+      </button>
+      <button type="button" id="btn-reset" class="reset" title="Kosongkan atom">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5"/></svg>
+        <span class="lbl">Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="stage" id="drop-zone">
+    <div class="status-wrap">
+      <div id="charge-badge" class="badge" hidden>Atom Netral</div>
+    </div>
+
+    <div id="atom-stage">
+      <div id="orbit-1" class="orbit-ring orbit-1" style="opacity:0"></div>
+      <div id="orbit-2" class="orbit-ring orbit-2" style="opacity:0"></div>
+      <div id="orbit-3" class="orbit-ring orbit-3" style="opacity:0"></div>
+
+      <div id="nucleus">
+        <div id="empty-hint">Tarik atau ketuk partikel di bawah<br>untuk mulai membentuk atom</div>
+      </div>
+    </div>
+
+    <div id="elem-card" class="elem-card hide">
+      <div class="elem-row">
+        <div class="elem-nums mono">
+          <span id="mass-number" class="mass">0</span>
+          <span id="atomic-number" class="atomic">0</span>
+        </div>
+        <div id="element-symbol" class="elem-sym">H</div>
+        <div id="element-charge" class="elem-chg mono"></div>
+      </div>
+      <div id="element-name" class="elem-name">Hidrogen</div>
+    </div>
+  </main>
+
+  <!-- Bottom Control Dock -->
+  <section class="dock" aria-label="Pilih partikel penyusun atom">
+    <div class="tray">
+      <div class="source-particle orb-p p-proton" data-type="proton" title="Tarik atau ketuk untuk menambah Proton">+</div>
+      <div class="tray-info">
+        <span>Proton</span>
+        <div class="stp">
+          <button type="button" data-op="rem" data-type="proton" aria-label="Kurangi proton">−</button>
+          <output id="count-proton" class="mono" style="color:var(--rose)">0</output>
+          <button type="button" data-op="add" data-type="proton" aria-label="Tambah proton">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tray">
+      <div class="source-particle orb-n p-neutron" data-type="neutron" title="Tarik atau ketuk untuk menambah Neutron">0</div>
+      <div class="tray-info">
+        <span>Neutron</span>
+        <div class="stp">
+          <button type="button" data-op="rem" data-type="neutron" aria-label="Kurangi neutron">−</button>
+          <output id="count-neutron" class="mono" style="color:var(--green)">0</output>
+          <button type="button" data-op="add" data-type="neutron" aria-label="Tambah neutron">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tray">
+      <div class="source-particle orb-e p-electron" data-type="electron" title="Tarik atau ketuk untuk menambah Elektron">−</div>
+      <div class="tray-info">
+        <span>Elektron</span>
+        <div class="stp">
+          <button type="button" data-op="rem" data-type="electron" aria-label="Kurangi elektron">−</button>
+          <output id="count-electron" class="mono" style="color:var(--blue)">0</output>
+          <button type="button" data-op="add" data-type="electron" aria-label="Tambah elektron">+</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="drag-ghost"></div>
+
+<script>
+(() => {
+  const ELEMENTS = [
+    { z: 0, symbol: '', name: '' },
+    { z: 1, symbol: 'H', name: 'Hidrogen' },
+    { z: 2, symbol: 'He', name: 'Helium' },
+    { z: 3, symbol: 'Li', name: 'Litium' },
+    { z: 4, symbol: 'Be', name: 'Berilium' },
+    { z: 5, symbol: 'B', name: 'Boron' },
+    { z: 6, symbol: 'C', name: 'Karbon' },
+    { z: 7, symbol: 'N', name: 'Nitrogen' },
+    { z: 8, symbol: 'O', name: 'Oksigen' },
+    { z: 9, symbol: 'F', name: 'Fluorin' },
+    { z: 10, symbol: 'Ne', name: 'Neon' },
+    { z: 11, symbol: 'Na', name: 'Natrium' },
+    { z: 12, symbol: 'Mg', name: 'Magnesium' },
+    { z: 13, symbol: 'Al', name: 'Aluminium' },
+    { z: 14, symbol: 'Si', name: 'Silikon' },
+    { z: 15, symbol: 'P', name: 'Fosfor' },
+    { z: 16, symbol: 'S', name: 'Belerang' },
+    { z: 17, symbol: 'Cl', name: 'Klorin' },
+    { z: 18, symbol: 'Ar', name: 'Argon' }
+  ];
+
+  const LIMITS = { proton: 18, neutron: 22, electron: 18 };
+  const GOLDEN_ANGLE = 2.39996;
+
+  const state = {
+    proton: 0,
+    neutron: 0,
+    electron: 0,
+    showOrbits: true,
+    showSymbol: true,
+    history: []
+  };
+  let nucleonNodes = [];
+
+  const $ = s => document.querySelector(s);
+  const nucleusEl = $('#nucleus');
+  const emptyHintEl = $('#empty-hint');
+  const elemCardEl = $('#elem-card');
+  const chargeBadge = $('#charge-badge');
+  const dragGhost = $('#drag-ghost');
+  const orbitRings = [$('#orbit-1'), $('#orbit-2'), $('#orbit-3')];
+
+  function relayoutNucleons() {
+    nucleonNodes.forEach((node, i) => {
+      node.angle = i * GOLDEN_ANGLE;
+      node.radius = i === 0 ? 0 : Math.sqrt(i) * 13.5;
+    });
+  }
+
+  function addParticle(type) {
+    if (state[type] >= LIMITS[type]) return;
+    state[type]++;
+    state.history.push(type);
+    if (type === 'proton' || type === 'neutron') {
+      nucleonNodes.push({ type, angle: 0, radius: 0 });
+      relayoutNucleons();
+    }
+    render();
+  }
+
+  function removeParticle(type) {
+    if (state[type] <= 0) return;
+    state[type]--;
+    const hIdx = state.history.lastIndexOf(type);
+    if (hIdx !== -1) state.history.splice(hIdx, 1);
+    if (type === 'proton' || type === 'neutron') {
+      const nIdx = nucleonNodes.map(n => n.type).lastIndexOf(type);
+      if (nIdx !== -1) nucleonNodes.splice(nIdx, 1);
+      relayoutNucleons();
+    }
+    render();
+  }
+
+  function undo() {
+    if (!state.history.length) return;
+    const type = state.history.pop();
+    state[type]--;
+    if (type === 'proton' || type === 'neutron') {
+      const nIdx = nucleonNodes.map(n => n.type).lastIndexOf(type);
+      if (nIdx !== -1) nucleonNodes.splice(nIdx, 1);
+      relayoutNucleons();
+    }
+    render();
+  }
+
+  function resetAtom() {
+    state.proton = 0;
+    state.neutron = 0;
+    state.electron = 0;
+    state.history = [];
+    nucleonNodes = [];
+    render();
+  }
+
+  function render() {
+    $('#count-proton').textContent = state.proton;
+    $('#count-neutron').textContent = state.neutron;
+    $('#count-electron').textContent = state.electron;
+
+    const total = state.proton + state.neutron + state.electron;
+    emptyHintEl.hidden = total > 0;
+
+    // Nucleus
+    Array.from(nucleusEl.children).forEach(ch => {
+      if (ch.id !== 'empty-hint') ch.remove();
+    });
+
+    const compact = window.innerWidth < 680;
+    const nSize = compact ? 28 : 36;
+    const rScale = compact ? 0.72 : 1;
+
+    for (const node of nucleonNodes) {
+      const el = document.createElement('div');
+      el.className = `nucleon ${node.type === 'proton' ? 'p-proton' : 'p-neutron'}`;
+      el.style.width = `${nSize}px`;
+      el.style.height = `${nSize}px`;
+      const x = Math.cos(node.angle) * node.radius * rScale;
+      const y = Math.sin(node.angle) * node.radius * rScale;
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      nucleusEl.appendChild(el);
+    }
+
+    // Electron shells (2, 8, 8)
+    const shells = [
+      Math.min(state.electron, 2),
+      Math.min(Math.max(state.electron - 2, 0), 8),
+      Math.min(Math.max(state.electron - 10, 0), 8)
+    ];
+
+    const eSize = compact ? 12 : 15;
+    orbitRings.forEach((ring, i) => {
+      ring.innerHTML = '';
+      const count = shells[i];
+      const showRingLine = state.showOrbits && (count > 0 || (total > 0 && i === 0));
+
+      if (count > 0 || showRingLine) {
+        ring.style.opacity = '1';
+        ring.style.borderColor = showRingLine ? 'rgba(148,163,184,.36)' : 'transparent';
+      } else {
+        ring.style.opacity = '0';
+      }
+
+      for (let k = 0; k < count; k++) {
+        const rad = ((360 / count) * k * Math.PI) / 180;
+        const dot = document.createElement('div');
+        dot.className = 'electron-dot p-electron';
+        dot.style.width = `${eSize}px`;
+        dot.style.height = `${eSize}px`;
+        dot.style.left = `calc(50% + ${Math.cos(rad) * 50}%)`;
+        dot.style.top = `calc(50% + ${Math.sin(rad) * 50}%)`;
+        ring.appendChild(dot);
+      }
+    });
+
+    // Element symbol & charge badge
+    if (state.proton > 0 && state.showSymbol) {
+      const elem = ELEMENTS[state.proton];
+      const mass = state.proton + state.neutron;
+      const charge = state.proton - state.electron;
+
+      $('#element-symbol').textContent = elem.symbol;
+      $('#element-name').textContent = elem.name;
+      $('#mass-number').textContent = mass;
+      $('#atomic-number').textContent = state.proton;
+      $('#element-charge').textContent =
+        charge === 0 ? '' :
+        charge > 0 ? (charge === 1 ? '+' : `${charge}+`) :
+        (charge === -1 ? '−' : `${Math.abs(charge)}−`);
+
+      elemCardEl.classList.remove('hide');
+
+      chargeBadge.hidden = false;
+      chargeBadge.className = 'badge ' + (charge === 0 ? 'neutral' : charge > 0 ? 'cation' : 'anion');
+      chargeBadge.textContent =
+        charge === 0 ? 'Atom Netral' :
+        charge > 0 ? 'Ion Positif (Kation)' :
+        'Ion Negatif (Anion)';
+    } else {
+      elemCardEl.classList.add('hide');
+      chargeBadge.hidden = true;
+    }
+  }
+
+  // Controls
+  document.querySelector('.dock').addEventListener('click', e => {
+    const b = e.target.closest('button[data-op]');
+    if (!b) return;
+    if (b.dataset.op === 'add') addParticle(b.dataset.type);
+    else removeParticle(b.dataset.type);
+  });
+
+  $('#btn-symbol').addEventListener('click', () => {
+    state.showSymbol = !state.showSymbol;
+    $('#btn-symbol').classList.toggle('active', state.showSymbol);
+    $('#btn-symbol').classList.toggle('off', !state.showSymbol);
+    render();
+  });
+
+  $('#btn-orbit').addEventListener('click', () => {
+    state.showOrbits = !state.showOrbits;
+    $('#btn-orbit').classList.toggle('active', state.showOrbits);
+    $('#btn-orbit').classList.toggle('off', !state.showOrbits);
+    render();
+  });
+
+  $('#btn-undo').addEventListener('click', undo);
+  $('#btn-reset').addEventListener('click', resetAtom);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'r' || e.key === 'R') resetAtom();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  });
+
+  // Universal drag & drop + tap
+  let activeType = null, startX = 0, startY = 0, startT = 0;
+
+  document.querySelectorAll('.source-particle').forEach(el => {
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      activeType = el.dataset.type;
+      startX = e.clientX;
+      startY = e.clientY;
+      startT = Date.now();
+
+      dragGhost.className = activeType === 'proton' ? 'p-proton' : activeType === 'neutron' ? 'p-neutron' : 'p-electron';
+      const sz = activeType === 'electron' ? 22 : 40;
+      dragGhost.style.width = `${sz}px`;
+      dragGhost.style.height = `${sz}px`;
+      dragGhost.style.left = `${e.clientX}px`;
+      dragGhost.style.top = `${e.clientY}px`;
+      dragGhost.style.display = 'block';
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener('pointermove', e => {
+      if (!activeType) return;
+      dragGhost.style.left = `${e.clientX}px`;
+      dragGhost.style.top = `${e.clientY}px`;
+    });
+
+    el.addEventListener('pointerup', e => {
+      if (!activeType) return;
+      const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+      const dur = Date.now() - startT;
+      const dz = $('#drop-zone').getBoundingClientRect();
+      const inside = e.clientX >= dz.left && e.clientX <= dz.right && e.clientY >= dz.top && e.clientY <= dz.bottom;
+      if (inside || (dist < 16 && dur < 320)) addParticle(activeType);
+      dragGhost.style.display = 'none';
+      activeType = null;
+    });
+
+    el.addEventListener('pointercancel', () => {
+      dragGhost.style.display = 'none';
+      activeType = null;
+    });
+  });
+
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>
+</body>
+</html>
